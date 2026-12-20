@@ -17,6 +17,8 @@
   User-authorized concurrency (2026-11-05): default five simultaneous games for
   `chess-bot N`, with an explicit `--concurrency N` override and resumable batches.
   `chess-bot human` waits for one human rapid challenge; no human matchmaking pool access.
+- User-authorized `chess-bot N --rated` sends rated standard challenges to other BOT
+  accounts through the official Bot API within the same daily allowance.
 - User-authorized extension (2026-11-05): user-run `chess-bot lvl <1-8>` may create
   one casual standard game against the built-in Lichess computer via the official API.
 - Never silently mix external benchmark games into training data. Import must be explicit and validated.

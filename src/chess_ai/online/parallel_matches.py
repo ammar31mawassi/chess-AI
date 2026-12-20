@@ -89,6 +89,7 @@ class ParallelMatchRunner(MatchRunner):
                 "format": SESSION_FORMAT,
                 "version": 2,
                 "mode": "bot",
+                "rated": self.config.rated,
                 "username": self.config.username,
                 "checkpoint_sha256": self.config.checkpoint_sha256,
                 "requested": self.target,
@@ -122,6 +123,7 @@ class ParallelMatchRunner(MatchRunner):
                 raw.get("format") == SESSION_FORMAT
                 and raw.get("mode") == "bot"
                 and raw.get("requested") == self.target
+                and raw.get("rated", False) is self.config.rated
             ):
                 candidates.append((path, raw))
         if not candidates:
@@ -222,6 +224,10 @@ class ParallelMatchRunner(MatchRunner):
 
     def recover(self, ongoing: list[dict[str, Any]]) -> None:
         """Start live streams first; then reconcile games completed while offline."""
+        if any(game.get("rated", self.config.rated) is not self.config.rated for game in ongoing):
+            raise LichessError(
+                "Resume ongoing games with their original rated or casual command first"
+            )
         active_ids = {identifier(game["gameId"]) for game in ongoing}
         for game_id in active_ids:
             self.start_game(game_id)
@@ -277,7 +283,7 @@ class ParallelMatchRunner(MatchRunner):
         """One serialized matchmaking decision, separate from game workers."""
         ongoing = self.api.get("/api/account/playing").get("nowPlaying", [])
         for game in ongoing:
-            self.start_game(game["gameId"])
+            self.start_matching_game(game, id_key="gameId")
         now = time.time()
         with self.guard:
             if now < self.startup_until:
@@ -331,6 +337,8 @@ class ParallelMatchRunner(MatchRunner):
             return 30
         opponent = bots[0]
         with self.guard:
+            if self.stop.is_set() or self.no_new_games:
+                return 2
             # Reserve before POST; the gameStart event can race its response.
             self.reservations["posting"] = now + 35
             self.attempted[opponent] = now
@@ -339,7 +347,7 @@ class ParallelMatchRunner(MatchRunner):
             response = self.api.post(
                 f"/api/challenge/{opponent}",
                 {
-                    "rated": "false",
+                    "rated": "true" if self.config.rated else "false",
                     "variant": "standard",
                     "color": "random",
                     "clock.limit": "300",
@@ -361,7 +369,8 @@ class ParallelMatchRunner(MatchRunner):
                 self.reservations[game_id] = deadline
             self.save_summary()
         print(
-            f"Challenged {opponent}: casual 5+3 | concurrency {self.concurrency} | "
+            f"Challenged {opponent}: {'rated' if self.config.rated else 'casual'} 5+3 | "
+            f"concurrency {self.concurrency} | "
             f"allowance remaining before offer: {remaining}",
             flush=True,
         )
@@ -386,6 +395,16 @@ class ParallelMatchRunner(MatchRunner):
                 pause = 60 if status == 429 else 5
             self.stop.wait(pause)
 
+    def start_matching_game(self, game: dict[str, Any], *, id_key: str) -> None:
+        if game.get("rated", self.config.rated) is self.config.rated:
+            self.start_game(game[id_key])
+            return
+        with self.guard:
+            self.reservations.pop(game[id_key], None)
+            self.no_new_games = True
+            self.reason = "Resume ongoing games with their original rated or casual command first"
+            self.maybe_finish()
+
     def handle_event(self, event: dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "challenge":
@@ -399,7 +418,7 @@ class ParallelMatchRunner(MatchRunner):
             else:
                 self.challenge(event)
         elif kind == "gameStart":
-            self.start_game(event["game"]["id"])
+            self.start_matching_game(event["game"], id_key="id")
         elif kind in {"challengeCanceled", "challengeDeclined"}:
             with self.guard:
                 self.reservations.pop(event.get("challenge", {}).get("id"), None)
@@ -427,6 +446,7 @@ class ParallelMatchRunner(MatchRunner):
                     completed=len(self.results),
                     concurrency=self.concurrency,
                     active=len(self.workers),
+                    rated=self.config.rated,
                 )
                 scheduler = threading.Thread(target=self.schedule, daemon=True)
                 scheduler.start()

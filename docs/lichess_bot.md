@@ -24,8 +24,7 @@ The pilot accepts registered **human opponents**, **casual standard chess**, ini
 from **5 to 30 minutes**, and increments from **3 to 30 seconds**. Use **5+3** or **10+5** initially.
 One pending challenge or active game reserves the single slot. Other challenges are declined with
 a reason. The default `run` service sends no outgoing challenges. The bounded `chess-bot N`
-command explicitly challenges bots. Neither mode sends chats, accepts takebacks, enters
-tournaments, or plays rated games.
+command explicitly challenges bots and supports rated 5+3 through `--rated`.
 
 The API adapter reconstructs the full server move history with `python-chess` on every state update.
 Production PUCT's side-to-move values and move ordering are unchanged. An online-only subclass

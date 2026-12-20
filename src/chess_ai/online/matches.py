@@ -322,9 +322,12 @@ def main() -> None:
     parser.add_argument("mode", help="1-100 bot games, human, or lvl <1-8> (one computer game)")
     parser.add_argument("level", nargs="?", type=int, choices=range(1, 9))
     parser.add_argument("--concurrency", type=int, help="Simultaneous BOT games (default: 5)")
+    parser.add_argument("--rated", action="store_true", help="Send rated challenges to other bots")
     args = parser.parse_args()
     human = args.mode == "human"
     computer = args.mode == "lvl"
+    if args.rated and (human or computer):
+        parser.error("--rated requires a numeric bot game count")
     if args.concurrency is not None and (
         args.concurrency < 1 or ((human or computer) and args.concurrency != 1)
     ):
@@ -344,6 +347,7 @@ def main() -> None:
         BotConfig.read(Path("configs/lichess_bot.yaml")),
         opponent_kind="ai" if computer else "human" if human else "bot",
         ai_level=args.level,
+        rated=args.rated,
     )
     if human:
         config = replace(

@@ -14,7 +14,8 @@ The [Lichess BOT adapter](lichess_bot.md) is an explicit user-authorized API-onl
 the dedicated `ZaatarTheCat` BOT account (2026-11-05). It is opt-in, uses the frozen registered
 champion, accepts casual standard human challenges one game at a time, and stores evaluation-only
 game journals. The separate bounded [terminal command](lichess_terminal.md) may challenge online
-bots with daily accounting and five simultaneous games by default, wait for one human rapid
+bots in casual or opt-in rated games with shared daily accounting and five simultaneous
+games by default, wait for one human rapid
 game, or play one built-in computer game
 at a selected level (1-8). It never controls a browser/GUI,
 trains, or promotes. The user launches live play.

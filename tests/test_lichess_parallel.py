@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 from collections import Counter
+from dataclasses import replace
 
 import chess
 import pytest
@@ -32,6 +33,7 @@ class API:
         self.ongoing = []
         self.barrier = None
         self.reject = None
+        self.rated = False
 
     def get(self, path):
         return {"nowPlaying": list(self.ongoing)}
@@ -55,7 +57,7 @@ class API:
                 "type": "gameFull",
                 "id": game_id,
                 "variant": {"key": "standard"},
-                "rated": False,
+                "rated": self.rated,
                 "white": {"id": "testbot", "title": "BOT"},
                 "black": {"id": "opponent", "title": "BOT"},
                 "clock": {"initial": 300000, "increment": 3000},
@@ -103,6 +105,45 @@ def test_default_fills_five_slots_and_pending_offers_reserve_target(runner):
     for _ in range(8):
         small.tick()
     assert small.concurrency == 3 and len(small.api.calls) == 3
+
+
+def test_rated_offer_game_and_resume(runner):
+    runner.results = [record("casual01")]
+    runner.save_summary()
+    config = replace(runner.config, rated=True)
+    rated = ParallelMatchRunner(config, API(), Agent(), 100)
+    rated.load_session()
+    assert rated.results == []
+    rated.tick()
+    assert rated.api.calls[0][1]["rated"] == "true"
+    rated.api.rated = True
+    rated.handle_event({"type": "gameStart", "game": {"id": "game0001", "rated": True}})
+    worker = rated.workers.get("game0001")
+    if worker:
+        worker.join(timeout=5)
+    assert [item["id"] for item in rated.results] == ["game0001"]
+    saved = json.loads((config.output_dir / "game0001" / "binding.json").read_text())
+    assert saved["rated"] is True
+    resumed = ParallelMatchRunner(config, API(), Agent(), 100)
+    resumed.load_session()
+    assert resumed.summary_path == rated.summary_path and resumed.results == rated.results
+    runner.load_session()
+    assert [item["id"] for item in runner.results] == ["casual01"]
+
+
+def test_rated_batch_refuses_to_adopt_active_casual_game(runner):
+    rated = ParallelMatchRunner(replace(runner.config, rated=True), API(), Agent(), 100)
+    with pytest.raises(LichessError, match="original rated or casual"):
+        rated.recover([{"gameId": "casual01", "rated": False}])
+    assert not rated.assigned
+
+
+@pytest.mark.parametrize("arguments", [["human", "--rated"], ["lvl", "3", "--rated"]])
+def test_rated_flag_requires_numeric_mode(monkeypatch, arguments):
+    monkeypatch.setattr(sys, "argv", ["chess-bot", *arguments])
+    with pytest.raises(SystemExit) as exc:
+        matches.main()
+    assert exc.value.code == 2
 
 
 def test_quota_includes_pending_reservations_and_local_starts(runner, monkeypatch):

@@ -53,11 +53,14 @@ class BotConfig:
     seed: int = 5112026
     opponent_kind: str = "human"
     ai_level: int | None = None
+    rated: bool = False
 
     def __post_init__(self) -> None:
         identifier(self.username)
         if self.opponent_kind not in {"human", "bot", "ai"}:
             raise ValueError("opponent_kind must be human, bot or ai")
+        if type(self.rated) is not bool or (self.rated and self.opponent_kind != "bot"):
+            raise ValueError("Rated play requires bot-vs-bot mode")
         if self.opponent_kind == "ai":
             if type(self.ai_level) is not int or not 1 <= self.ai_level <= 8:
                 raise ValueError("Lichess computer level must be an integer from 1 to 8")
@@ -197,8 +200,8 @@ class GameSession:
     def full_event(self, event: dict[str, Any]) -> None:
         if event.get("id") != self.game_id or event.get("variant", {}).get("key") != "standard":
             raise GameStateError("Unsupported game identity/variant")
-        if event.get("rated") is not False:
-            raise GameStateError("Unexpected rated game; this pilot is casual-only")
+        if event.get("rated") is not self.config.rated:
+            raise GameStateError("Game rating mode differs from the requested mode")
         white, black = event["white"], event["black"]
         own = self.config.username.casefold()
         if str(white.get("id", "")).casefold() == own:
@@ -241,7 +244,7 @@ class GameSession:
             "username": self.config.username,
             "white": white["id"],
             "black": black["id"],
-            "rated": False,
+            "rated": self.config.rated,
             "initial_fen": chess.STARTING_FEN,
             "checkpoint_sha256": self.config.checkpoint_sha256,
             "search_simulations": self.config.search_simulations,
@@ -303,6 +306,7 @@ class GameSession:
                 "Result": result,
                 "Termination": status,
                 "ModelSHA256": self.config.checkpoint_sha256,
+                "Rated": "true" if self.config.rated else "false",
             }
         )
         save_pgn(game, self.path / "game.pgn")

@@ -34,6 +34,18 @@ remaining daily allowance. Smaller targets from 1 through 100 work too. Override
 chess-bot 100 --concurrency 3
 ```
 
+Use `--rated` to send rated standard 5+3 challenges to other online BOT accounts.
+The opponent must accept each offer through the
+[Lichess Challenge API](https://lichess.org/api#tag/Challenges/operation/challengeCreate).
+
+```powershell
+chess-bot 100 --rated
+```
+
+Resume a rated batch with the same flag and game count. Rated and casual batches
+keep separate results and share the account's daily bot-game allowance. Finish
+ongoing games in their original mode before switching modes.
+
 The override must be a positive integer and is capped at the batch target. Concurrency is a
 maximum: opponents may decline, take time to accept, or be unavailable. Online bots may decline these
 settings, so neither finding 100 opponents nor finishing in one day is guaranteed. A bot is
@@ -123,7 +135,7 @@ server history against export delays. Per-game version-1 bindings, state, PGN an
 journals are unchanged. A generic server draw stays generic unless python-chess can identify
 repetition, the fifty-move rule or insufficient material from the complete move history.
 
-Numeric BOT batches use **version 2**: account/checkpoint pins, target, concurrency, assigned game
+Numeric BOT batches use **version 2**: account/checkpoint pins, target, rating mode, concurrency, assigned game
 IDs, pending reservations, attempted opponents and optional legacy migration source are added.
 Results are de-duplicated by game ID under a lock. Human/computer summaries remain version 1;
 their commands still play one game. Incompatible batch versions or mismatched account/champion
